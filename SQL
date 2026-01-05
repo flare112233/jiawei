@@ -1,0 +1,53 @@
+-- 1. 商家表 (merchants)
+CREATE TABLE merchants (
+  id uuid DEFAULT uuid_generate_v4() PRIMARY KEY,
+  name_en text NOT NULL,
+  name_zh text NOT NULL,
+  cuisine_type text[], -- 菜系，如 ['Asian', 'Fast Food']
+  rating decimal DEFAULT 5.0,
+  image_url text,
+  is_active boolean DEFAULT true,
+  created_at timestamp WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+-- 2. 菜品表 (dishes)
+CREATE TABLE dishes (
+  id uuid DEFAULT uuid_generate_v4() PRIMARY KEY,
+  merchant_id uuid REFERENCES merchants(id) ON DELETE CASCADE,
+  name_en text NOT NULL,
+  name_zh text NOT NULL,
+  price decimal NOT NULL, -- 统一建议使用最小货币单位或标准单位
+  image_url text,
+  description text,
+  is_available boolean DEFAULT true
+);
+
+-- 3. 订单表 (orders)
+CREATE TABLE orders (
+  id uuid DEFAULT uuid_generate_v4() PRIMARY KEY,
+  user_id uuid REFERENCES auth.users(id),
+  total_amount decimal NOT NULL,
+  status text DEFAULT 'pending', -- pending, paid, delivered, cancelled
+  delivery_address text,
+  stripe_payment_intent_id text,
+  created_at timestamp WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+-- 添加索引优化查询
+CREATE INDEX idx_dishes_merchant ON dishes(merchant_id);
+CREATE INDEX idx_orders_user ON orders(user_id);
+
+
+
+
+-- Merchants & Dishes: 全员可读，仅管理员(需自行定义)或无限制写入关闭
+ALTER TABLE merchants ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read for merchants" ON merchants FOR SELECT USING (true);
+
+ALTER TABLE dishes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read for dishes" ON dishes FOR SELECT USING (true);
+
+-- Orders: 用户只能看到和操作自己的订单
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can only see their own orders" ON orders FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert their own orders" ON orders FOR INSERT WITH CHECK (auth.uid() = user_id);
